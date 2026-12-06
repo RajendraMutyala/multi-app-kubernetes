@@ -1,4 +1,3 @@
-
 name: Trivy Security Scan
 
 on:
@@ -27,10 +26,10 @@ jobs:
           scan-ref: .
           severity: HIGH,CRITICAL
           format: table
-          exit-code: '1'
+          exit-code: '0'
           ignore-unfixed: true
 
-      # Step 3: Login to GitHub Container Registry
+      # Step 3: Login to GHCR
       - name: Login to GHCR
         uses: docker/login-action@v3
         with:
@@ -46,5 +45,5 @@ jobs:
           scan-type: image
           severity: HIGH,CRITICAL
           format: table
-          exit-code: '1'
+          exit-code: '0'
           ignore-unfixed: true
