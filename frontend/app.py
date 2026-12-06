@@ -5,9 +5,9 @@ import requests
 
 app = Flask(__name__)
 
-LOGIN_URL = os.getenv("LOGIN_URL", "http://localhost:5000")
-PAYMENT_URL = os.getenv("PAYMENT_URL", "http://localhost:5001")
-PRODUCT_URL = os.getenv("PRODUCT_URL", "http://localhost:5002")
+LOGIN_URL = os.getenv("LOGIN_URL", "http://login-service:5000")
+PAYMENT_URL = os.getenv("PAYMENT_URL", "http://payment-service:5001")
+PRODUCT_URL = os.getenv("PRODUCT_URL", "http://product-service:5002")
 
 
 @app.route("/")
