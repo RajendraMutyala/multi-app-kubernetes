@@ -18,8 +18,8 @@ concurrency:
 jobs:
   build-and-deploy:
     name: Build, Scan and Deploy
-    # This selects a Linux self-hosted runner, not your Mac runner.
-    runs-on: [self-hosted, linux, x64]
+    # This selects a mac self-hosted runner
+     runs-on: [self-hosted, macOS, ARM64]
 
     env:
       KIND_CLUSTER_NAME: kind
