@@ -1,9 +1,84 @@
-Let's first create the four application scripts for your CI/CD project: Frontend, Login, Payment, and Product. We'll use Python Flask because it is lightweight and easy to containerize with Docker.
+# 🚀 Multi-App Kubernetes Project
 
-These applications will communicate with each other through Kubernetes Services. Later, GitHub Actions will build and deploy them automatically.
-1. Project folder structure
-Create this structure on your Mac:
+A hands-on cloud-native project that demonstrates how to build, containerize, deploy, monitor, and continuously deliver a multi-service application using **Docker, Kubernetes, Argo CD, Prometheus, Grafana, and GitHub Actions**.
+
+This project follows a microservices architecture with four independently deployable Flask services:
+
+| Service | Purpose |
+|---|---|
+| 🌐 Frontend | Main user-facing application |
+| 🔐 Login | Mock authentication service |
+| 💳 Payment | Mock payment service |
+| 📦 Product | Product catalog service |
+
+---
+
+## 🎯 Project Objective
+
+The main goal of this project is to understand and demonstrate a complete **Cloud Native DevOps workflow**:
+
+```text
+Code → GitHub → GitHub Actions → Container Registry → Argo CD → Kubernetes → Prometheus → Grafana
+```
+
+Instead of manually deploying applications, Argo CD continuously syncs the desired state stored in Git with the actual state running in the Kubernetes cluster.
+
+---
+
+## 🧩 Architecture Overview
+
+```mermaid
+flowchart LR
+    A[Developer] --> B[GitHub Repository]
+    B --> C[GitHub Actions]
+    C --> D[Build Docker Images]
+    D --> E[Push to GHCR]
+    E --> F[Update Kubernetes Manifests]
+    F --> G[Argo CD]
+    G --> H[Kubernetes Cluster]
+    H --> I[Frontend]
+    H --> J[Login Service]
+    H --> K[Payment Service]
+    H --> L[Product Service]
+    H --> M[Prometheus]
+    M --> N[Grafana Dashboards]
+```
+
+### Application Communication
+
+```mermaid
+flowchart TD
+    User[User] --> FE[Frontend Service]
+
+    FE --> Login[Login Service]
+    FE --> Payment[Payment Service]
+    FE --> Product[Product Service]
+
+    Login --> FE
+    Payment --> FE
+    Product --> FE
+```
+
+---
+
+## 📦 Services
+
+| Service | Description | Main Endpoints | Port |
+|---|---|---|---:|
+| **Frontend** | Entry point for users; calls all backend services | `/`, `/login`, `/payment`, `/products`, `/health` | 8000 |
+| **Login** | Mock login service; no real authentication or password storage | `/login`, `/health` | 5000 |
+| **Payment** | Mock payment service; does not process real payments | `/payment`, `/health` | 5001 |
+| **Product** | Returns a sample product catalog | `/products`, `/health` | 5002 |
+
+---
+
+## 🗂️ Project Structure
+
+```text
 multi-app-kubernetes/
+├── .github/
+│   └── workflows/
+│       └── GitHub Actions CI/CD workflows
 ├── frontend/
 │   ├── app.py
 │   ├── requirements.txt
@@ -16,265 +91,358 @@ multi-app-kubernetes/
 │   ├── app.py
 │   ├── requirements.txt
 │   └── Dockerfile
-└── product/
-    ├── app.py
-    ├── requirements.txt
-    └── Dockerfile
+├── product/
+│   ├── app.py
+│   ├── requirements.txt
+│   └── Dockerfile
+├── k8s/
+│   ├── Deployment manifests
+│   ├── Service manifests
+│   └── HTTPRoute configuration
+├── argocd/
+│   └── Argo CD application manifests
+├── monitoring/
+│   ├── Prometheus configuration
+│   └── Grafana dashboards
+├── kind-cilium-config.yaml
+└── README.md
+```
 
+---
 
-Run:
-mkdir -p multi-app-kubernetes/{frontend,login,payment,product}
-cd multi-app-kubernetes
+## 🛠️ Technologies Used
 
+| Category | Tools |
+|---|---|
+| Programming | Python, Flask |
+| Containerization | Docker |
+| Orchestration | Kubernetes |
+| Local Cluster | Kind |
+| Networking | Cilium |
+| GitOps Deployment | Argo CD |
+| CI/CD | GitHub Actions |
+| Container Registry | GitHub Container Registry (GHCR) |
+| Monitoring | Prometheus |
+| Visualization | Grafana |
+| Routing | HTTPRoute / Gateway API |
 
-2. Frontend application
-This is the main website users visit. It displays links to the Login, Payment, and Product services and calls the other applications through their Kubernetes Service names.
+---
 
-File: frontend/app.py
+## 🚀 Deployment Flow
 
-import os
-from flask import Flask, jsonify
-import requests
+### 1. Developer Pushes Code
 
-app = Flask(__name__)
+```text
+Developer → GitHub
+```
 
-LOGIN_URL = os.getenv("LOGIN_URL", "http://localhost:5000")
-PAYMENT_URL = os.getenv("PAYMENT_URL", "http://localhost:5001")
-PRODUCT_URL = os.getenv("PRODUCT_URL", "http://localhost:5002")
+When a developer pushes changes to the repository, GitHub detects the update.
 
+### 2. GitHub Actions Builds Images
 
-@app.route("/")
-def home():
-    return """
-    <html>
-      <head><title>Multi-App Website</title></head>
-      <body>
-        <h1>Welcome to My Multi-App Website</h1>
-        <p>Deployed with Docker, Kubernetes and GitHub Actions.</p>
-        <ul>
-          <li><a href="/login">Login Service</a></li>
-          <li><a href="/payment">Payment Service</a></li>
-          <li><a href="/products">Product Service</a></li>
-        </ul>
-      </body>
-    </html>
-    """
+```text
+GitHub → GitHub Actions → Docker Build
+```
 
+GitHub Actions builds a new Docker image for the updated service.
 
-@app.route("/login")
-def login():
-    try:
-        response = requests.get(f"{LOGIN_URL}/login", timeout=3)
-        return response.text, response.status_code
-    except requests.RequestException as error:
-        return jsonify(error="Login service unavailable", detail=str(error)), 503
+### 3. Images Are Published
 
+```text
+Docker Build → GitHub Container Registry
+```
 
-@app.route("/payment")
-def payment():
-    try:
-        response = requests.get(f"{PAYMENT_URL}/payment", timeout=3)
-        return response.text, response.status_code
-    except requests.RequestException as error:
-        return jsonify(error="Payment service unavailable", detail=str(error)), 503
+The newly built images are pushed to GHCR.
 
+### 4. Argo CD Deploys Changes
 
-@app.route("/products")
-def products():
-    try:
-        response = requests.get(f"{PRODUCT_URL}/products", timeout=3)
-        return response.text, response.status_code
-    except requests.RequestException as error:
-        return jsonify(error="Product service unavailable", detail=str(error)), 503
+```text
+GHCR → Argo CD → Kubernetes
+```
 
+Argo CD monitors the Git repository and automatically applies the desired Kubernetes configuration.
 
-@app.route("/health")
-def health():
-    return jsonify(status="healthy", application="frontend"), 200
+### 5. Kubernetes Runs the Application
 
+```text
+Argo CD → Deployments → Pods → Services
+```
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
+Kubernetes creates and manages the application Pods and Services.
 
+### 6. Prometheus Collects Metrics
 
+```text
+Kubernetes Pods → Prometheus
+```
 
+Prometheus collects metrics such as CPU usage, memory usage, request rates, and application health.
 
-3. Login application
-File: login/app.py
+### 7. Grafana Visualizes Metrics
 
-import os
-from flask import Flask, jsonify
+```text
+Prometheus → Grafana Dashboards
+```
 
-app = Flask(__name__)
+Grafana provides visual dashboards for monitoring the health and performance of the cluster and applications.
 
+---
 
-@app.route("/")
-def home():
-    return "<h1>Login Application</h1><p>Login service is running.</p>"
+## 🔁 GitOps with Argo CD
 
+Argo CD follows the **GitOps** approach:
 
-@app.route("/login")
-def login():
-    return jsonify(
-        application="login",
-        message="Welcome to the Login Service!",
-        status="success"
-    )
+```text
+Git Repository = Single Source of Truth
+Kubernetes Cluster = Desired State
+Argo CD = Continuous Deployment Controller
+```
 
+### Benefits of Argo CD
 
-@app.route("/health")
-def health():
-    return jsonify(status="healthy", application="login"), 200
+- Automated Kubernetes deployments
+- Declarative configuration using Git
+- Easy rollback to a previous application version
+- Improved visibility into deployment status
+- Reduced manual deployment errors
+- Better consistency between Git and the cluster
 
+### Argo CD Workflow
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")))
+```mermaid
+flowchart LR
+    A[Git Repository] --> B[Argo CD]
+    B --> C[Kubernetes Cluster]
+    C --> D[Application Pods]
+    D --> E[Application Services]
+```
 
+---
 
+## 📊 Observability with Prometheus and Grafana
 
+Observability helps you understand what is happening inside the Kubernetes cluster and application services.
 
-This is a demonstration endpoint only. It does not authenticate real users or store passwords.
-4. Payment application
-File: payment/app.py
+### Prometheus
 
-import os
-from flask import Flask, jsonify
+Prometheus collects and stores time-series metrics from Kubernetes components and applications.
 
-app = Flask(__name__)
+It can monitor:
 
+- CPU utilization
+- Memory utilization
+- Pod status
+- Node health
+- Network traffic
+- HTTP request rates
+- Error rates
+- Application response times
 
-@app.route("/")
-def home():
-    return "<h1>Payment Application</h1><p>Payment service is running.</p>"
+### Grafana
 
+Grafana connects to Prometheus and turns raw metrics into visual dashboards.
 
-@app.route("/payment")
-def payment():
-    return jsonify(
-        application="payment",
-        message="Payment Service is running!",
-        status="success"
-    )
+It helps you monitor:
 
+- Cluster health
+- Pod performance
+- Service availability
+- Resource consumption
+- Application traffic
+- Errors and alerts
 
-@app.route("/health")
-def health():
-    return jsonify(status="healthy", application="payment"), 200
+### Monitoring Flow
 
+```mermaid
+flowchart LR
+    A[Kubernetes Cluster] --> B[Prometheus]
+    B --> C[Grafana]
+    C --> D[Visual Dashboards]
+    D --> E[Developer / DevOps Team]
+```
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5001")))
+---
 
+## 🐳 Docker Build Commands
 
+Build each application image locally:
 
+```bash
+docker build -t multi-app-frontend ./frontend
+docker build -t multi-app-login ./login
+docker build -t multi-app-payment ./payment
+docker build -t multi-app-product ./product
+```
 
-This is a mock payment service; it does not process actual payments or card information.
-5. Product application
-File: product/app.py
+---
 
-import os
-from flask import Flask, jsonify
+## ☸️ Kubernetes Deployment
 
-app = Flask(__name__)
+### Create a Kind Cluster
 
-PRODUCTS = [
-    {"id": 1, "name": "Laptop", "price": 65000},
-    {"id": 2, "name": "Mobile Phone", "price": 25000},
-    {"id": 3, "name": "Headphones", "price": 3000}
-]
+```bash
+kind create cluster --config kind-cilium-config.yaml
+```
 
+### Apply Kubernetes Resources
 
-@app.route("/")
-def home():
-    return "<h1>Product Application</h1><p>Product service is running.</p>"
+```bash
+kubectl apply -f k8s/
+```
 
+### Verify Deployment
 
-@app.route("/products")
-def products():
-    return jsonify(
-        application="product",
-        products=PRODUCTS,
-        status="success"
-    )
+```bash
+kubectl get pods
+kubectl get services
+kubectl get deployments
+kubectl get httproutes
+```
 
+---
 
-@app.route("/health")
-def health():
-    return jsonify(status="healthy", application="product"), 200
+## 🔄 Argo CD Deployment
 
+### Install Argo CD
 
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5002")))
+```bash
+kubectl create namespace argocd
+kubectl apply -n argocd -f [https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml](https://raw.githubusercontent.com/argoproj/argo-cd/stable/manifests/install.yaml)
+```
 
+### Access Argo CD UI
 
+```bash
+kubectl port-forward svc/argocd-server -n argocd 8080:443
+```
 
+Open:
 
-6. Add the Python dependencies
-Create a requirements.txt inside each of the four application folders. Use the following content in all four files:
-Flask>=3.1,<4.0
-requests>=2.32,<3.0
+```text
+[https://localhost:8080](https://localhost:8080)
+```
 
+### Apply Argo CD Application
 
-The frontend needs requests to call the other services. The other three applications don't use it yet, but including it in all four keeps the initial setup simple.
-7. Add a Dockerfile for each application
-Create a file named Dockerfile inside each application folder.
+```bash
+kubectl apply -f argocd/
+```
 
-Use this Dockerfile for the frontend:
+### Check Application Status
 
-frontend/Dockerfile
-FROM python:3.12-slim
+```bash
+argocd app list
+argocd app get multi-app-kubernetes
+```
 
-WORKDIR /app
+---
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+## 📈 Monitoring Setup
 
-COPY app.py .
+### Install Prometheus and Grafana
 
-EXPOSE 8000
+```bash
+helm repo add prometheus-community [https://prometheus-community.github.io/helm-charts](https://prometheus-community.github.io/helm-charts)
+helm repo add grafana [https://grafana.github.io/helm-charts](https://grafana.github.io/helm-charts)
+helm repo update
 
-CMD ["python", "app.py"]
+helm install prometheus prometheus-community/kube-prometheus-stack \
+  --namespace monitoring \
+  --create-namespace
+```
 
+### Access Grafana
 
-For login/Dockerfile, use the same content but change:
-EXPOSE 5000
+```bash
+kubectl port-forward svc/prometheus-grafana -n monitoring 3000:80
+```
 
+Open:
 
-For payment/Dockerfile, change it to:
-EXPOSE 5001
+```text
+http://localhost:3000
+```
 
+Default Grafana credentials are usually:
 
-For product/Dockerfile, change it to:
-EXPOSE 5002
+```text
+Username: admin
+Password: prom-operator
+```
 
+---
 
-Keep all the other Dockerfile lines unchanged.
-8. Test an application locally
-Start with the Login application:
+## 🧪 Local Testing
+
+Run the Login service locally:
+
+```bash
 cd login
-
 python3 -m venv .venv
 source .venv/bin/activate
-
 pip install -r requirements.txt
 python app.py
+```
 
+Test the endpoints:
 
-Open another terminal and test it:
+```bash
 curl http://localhost:5000/login
 curl http://localhost:5000/health
+```
 
+---
 
-You should receive JSON responses showing that the Login service is running.
+## 📦 Published Container Images
 
-Repeat the same process for the other applications, using their respective ports.
-9. What happens when you change the code?
-For example, change the welcome message in frontend/app.py, then push the change to GitHub.
+This project publishes the following images to GitHub Container Registry:
 
-The CI/CD pipeline we'll create next will:
-1. Detect the push to GitHub.
-2. Build the updated Docker images.
-3. Push the images to GHCR or Docker Hub.
-4. Update the corresponding Kubernetes Deployments.
-5. Wait for the new Pods to become ready.
-Important: These scripts are the application layer only. They don't deploy themselves to Kubernetes yet. The next step is to create the Kubernetes YAML files for all four apps, including their Deployments, Services, ports and frontend environment variables.
+- `multi-app-kubernetes-frontend`
+- `multi-app-kubernetes-login`
+- `multi-app-kubernetes-payment`
+- `multi-app-kubernetes-product`
+
+---
+
+## ✅ Key Learnings
+
+Through this project, I learned how to:
+
+- Build microservices using Python and Flask
+- Containerize applications using Docker
+- Deploy applications to Kubernetes
+- Use Kind for local Kubernetes testing
+- Configure Cilium networking
+- Use GitHub Actions for CI/CD
+- Implement GitOps deployment using Argo CD
+- Monitor Kubernetes workloads using Prometheus
+- Visualize metrics using Grafana dashboards
+- Use HTTPRoute for application routing
+
+---
+
+## 🔮 Future Improvements
+
+- Add a real database for products and users
+- Implement secure authentication using JWT or OAuth
+- Add unit and integration tests
+- Add alerting rules in Prometheus
+- Create custom Grafana dashboards
+- Use Helm charts for application deployment
+- Add centralized logging using Loki
+- Add tracing using Jaeger or Tempo
+- Implement autoscaling using HPA
+- Add security scanning using Trivy or Snyk
+
+---
+
+## 👤 Author
+
+**Rajendra Mutyala**  
+GitHub: https://github.com/RajendraMutyala
+
+---
+
+## ⭐ Show Your Support
+
+If you found this project useful, please consider giving it a ⭐ on GitHub!
