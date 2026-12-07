@@ -1,6 +1,6 @@
 # 🚀 Multi-App Kubernetes
 
-A cloud-native DevOps project demonstrating how to build, secure, deploy, monitor, and continuously deliver a multi-service application using **Docker, Kubernetes, GitHub Actions, Trivy, Argo CD, Prometheus, and Grafana**.
+A cloud-native DevOps project demonstrating how to build, secure, deploy, scale, monitor, and continuously deliver a multi-service application using **Docker, Kubernetes, Envoy Gateway, Cilium, GitHub Actions, Trivy, Argo CD, Prometheus, and Grafana**.
 
 The project uses a microservices architecture with four independently deployable Python Flask services:
 
@@ -34,6 +34,8 @@ Argo CD GitOps Deployment
       ↓
 Kubernetes Cluster
       ↓
+Envoy Gateway Traffic Routing
+      ↓
 Prometheus Metrics
       ↓
 Grafana Dashboards
@@ -54,19 +56,21 @@ flowchart LR
     E --> F[GitHub Container Registry]
     F --> G[Argo CD]
     G --> H[Kubernetes Cluster]
-    H --> I[Frontend]
-    H --> J[Login Service]
-    H --> K[Payment Service]
-    H --> L[Product Service]
-    H --> M[Prometheus]
-    M --> N[Grafana]
+    H --> I[Envoy Gateway]
+    I --> J[Frontend]
+    J --> K[Login Service]
+    J --> L[Payment Service]
+    J --> M[Product Service]
+    H --> N[Prometheus]
+    N --> O[Grafana]
 ```
 
 ### Service Communication
 
 ```mermaid
 flowchart TD
-    User[User] --> FE[Frontend Service]
+    User[User] --> EG[Envoy Gateway]
+    EG --> FE[Frontend Service]
 
     FE --> Login[Login Service]
     FE --> Payment[Payment Service]
@@ -148,13 +152,14 @@ multi-app-kubernetes/
 | Orchestration | Kubernetes |
 | Local Kubernetes | Kind |
 | Networking | Cilium |
+| Traffic Routing | Envoy Gateway, Gateway API, HTTPRoute |
 | GitOps | Argo CD |
 | CI/CD | GitHub Actions |
 | Container Registry | GitHub Container Registry (GHCR) |
 | Container Security | Trivy |
 | Observability | Prometheus, Grafana |
-| Routing | Gateway API, HTTPRoute |
 | Network Policy | Cilium NetworkPolicy |
+| Scaling | Kubernetes Deployments, Horizontal Pod Autoscaler |
 
 ---
 
@@ -310,7 +315,7 @@ CMD ["python", "app.py"]
 |---|---|
 | `FROM python:3.11-slim` | Uses a lightweight Python base image |
 | `WORKDIR /app` | Sets the working directory inside the container |
-| `COPY requirements.txt .` | Copies dependency file first for better Docker caching |
+| `COPY requirements.txt .` | Copies the dependency file first for better Docker caching |
 | `RUN pip install` | Installs Python dependencies |
 | `COPY . .` | Copies application source code into the image |
 | `EXPOSE` | Documents the port used by the service |
@@ -418,28 +423,147 @@ Kubernetes DNS allows services to communicate using their Service names instead 
 
 ---
 
-## 🌐 Gateway and Routing
+## 📈 Horizontal Scaling
 
-The project uses Gateway API resources:
+The project implements horizontal scaling to handle increased application traffic.
 
-- `k8s/gateway/gateway.yaml`
-- `k8s/gateway/routes.yaml`
+Instead of increasing resources for a single Pod, Kubernetes creates additional Pod replicas for a service.
+
+```text
+Low Traffic → 1 Pod
+High Traffic → Multiple Pods
+```
+
+### Deployment Replicas
+
+Each application Deployment can run multiple replicas:
+
+```yaml
+spec:
+  replicas: 3
+```
+
+**Explanation:**  
+This configuration tells Kubernetes to maintain three Pods for the application. If one Pod fails, the remaining Pods continue serving traffic.
+
+### Kubernetes Service Load Balancing
+
+A Kubernetes Service distributes incoming requests across all healthy Pods behind it.
 
 ```mermaid
 flowchart LR
-    A[External User] --> B[Gateway]
-    B --> C[HTTPRoute]
-    C --> D[Frontend Service]
-    D --> E[Backend Services]
+    A[User Traffic] --> B[Frontend Service]
+    B --> C[Frontend Pod 1]
+    B --> D[Frontend Pod 2]
+    B --> E[Frontend Pod 3]
 ```
 
-### Gateway
+**Explanation:**  
+This improves application availability and allows the system to handle more concurrent requests.
 
-The Gateway defines the entry point for external traffic into the Kubernetes cluster.
+### Horizontal Pod Autoscaler
 
-### HTTPRoute
+The project can automatically scale Pods based on resource usage using a Horizontal Pod Autoscaler.
 
-The HTTPRoute defines routing rules that send incoming traffic to the Frontend service.
+```yaml
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: frontend-hpa
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: frontend
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+```
+
+**Explanation:**  
+The HPA automatically increases the number of Frontend Pods when average CPU utilization exceeds 70% and reduces them when traffic decreases, within the configured minimum and maximum limits.
+
+### Verify Scaling
+
+```bash
+kubectl get deployments -n multi-app
+kubectl get hpa -n multi-app
+kubectl get pods -n multi-app -o wide
+```
+
+---
+
+## 🌐 Traffic Routing with Envoy Gateway
+
+The project uses **Envoy Gateway** as the Gateway API implementation for managing external traffic into the Kubernetes cluster.
+
+Envoy Gateway deploys and manages Envoy Proxy, which acts as the data plane for incoming requests.
+
+```text
+External User → Envoy Gateway → Gateway API → HTTPRoute → Frontend Service
+```
+
+### Gateway API
+
+The project uses Kubernetes Gateway API resources:
+
+- `Gateway`
+- `HTTPRoute`
+
+The `Gateway` defines the entry point for external traffic, while the `HTTPRoute` defines how requests are routed to the Frontend service.
+
+### Envoy Gateway Benefits
+
+- Kubernetes-native traffic routing
+- Declarative Gateway API configuration
+- Advanced traffic management using Envoy Proxy
+- Support for HTTP routing and traffic policies
+- Improved observability and control over ingress traffic
+- Integration with Cilium-based Kubernetes networking
+
+### Routing Flow
+
+```mermaid
+flowchart LR
+    A[External User] --> B[Envoy Gateway]
+    B --> C[Gateway API]
+    C --> D[HTTPRoute]
+    D --> E[Frontend Service]
+    E --> F[Login Service]
+    E --> G[Payment Service]
+    E --> H[Product Service]
+```
+
+### Files Used
+
+| File | Purpose |
+|---|---|
+| `k8s/gateway/gateway.yaml` | Defines the Envoy Gateway resource |
+| `k8s/gateway/routes.yaml` | Defines HTTPRoute rules for routing traffic |
+| `k8s/ingress.yaml` | May contain additional ingress or routing configuration |
+
+### Install Envoy Gateway
+
+```bash
+helm install eg oci://docker.io/envoyproxy/gateway-helm \
+  --namespace envoy-gateway-system \
+  --create-namespace
+```
+
+### Verify Envoy Gateway
+
+```bash
+kubectl get gatewayclass
+kubectl get gateway
+kubectl get httproute
+kubectl get pods -n envoy-gateway-system
+```
 
 ---
 
@@ -581,21 +705,31 @@ The Kind configuration creates:
 
 After creating the Kind cluster, install Cilium as the networking layer.
 
-### 4. Apply Kubernetes Resources
+### 4. Install Envoy Gateway
+
+```bash
+helm install eg oci://docker.io/envoyproxy/gateway-helm \
+  --namespace envoy-gateway-system \
+  --create-namespace
+```
+
+### 5. Apply Kubernetes Resources
 
 ```bash
 kubectl apply -f k8s/
 ```
 
-### 5. Verify Resources
+### 6. Verify Resources
 
 ```bash
 kubectl get namespaces
 kubectl get pods
 kubectl get services
 kubectl get deployments
-kubectl get gateways
-kubectl get httproutes
+kubectl get hpa
+kubectl get gatewayclass
+kubectl get gateway
+kubectl get httproute
 kubectl get ciliumnetworkpolicies
 ```
 
@@ -733,9 +867,10 @@ Through this project, I learned how to:
 - Use GitHub Actions for CI/CD automation
 - Scan container images using Trivy before deployment
 - Implement GitOps deployment using Argo CD
+- Use Envoy Gateway and Gateway API for Kubernetes traffic routing
+- Implement horizontal scaling using Kubernetes Deployments and Horizontal Pod Autoscaling
 - Monitor Kubernetes workloads using Prometheus
 - Visualize metrics using Grafana dashboards
-- Use Gateway API and HTTPRoute for traffic routing
 - Apply Kubernetes security best practices using Service Accounts
 
 ---
@@ -750,7 +885,6 @@ Through this project, I learned how to:
 - Use Helm charts for application deployment
 - Add centralized logging using Loki
 - Add distributed tracing using Jaeger or Tempo
-- Implement horizontal pod autoscaling
 - Add image signing and supply-chain security
 - Add secret management using External Secrets or Vault
 
