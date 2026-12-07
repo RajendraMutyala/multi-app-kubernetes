@@ -1,39 +1,57 @@
-# 🚀 Multi-App Kubernetes Project
+# 🚀 Multi-App Kubernetes
 
-A hands-on cloud-native project that demonstrates how to build, containerize, deploy, monitor, and continuously deliver a multi-service application using **Docker, Kubernetes, Argo CD, Prometheus, Grafana, and GitHub Actions**.
+A cloud-native DevOps project demonstrating how to build, secure, deploy, monitor, and continuously deliver a multi-service application using **Docker, Kubernetes, GitHub Actions, Trivy, Argo CD, Prometheus, and Grafana**.
 
-This project follows a microservices architecture with four independently deployable Flask services:
+The project uses a microservices architecture with four independently deployable Python Flask services:
 
 | Service | Purpose |
 |---|---|
-| 🌐 Frontend | Main user-facing application |
+| 🌐 Frontend | User-facing entry point |
 | 🔐 Login | Mock authentication service |
 | 💳 Payment | Mock payment service |
 | 📦 Product | Product catalog service |
 
 ---
 
-## 🎯 Project Objective
+## 🎯 Project Overview
 
-The main goal of this project is to understand and demonstrate a complete **Cloud Native DevOps workflow**:
+This project demonstrates an end-to-end Cloud Native DevOps workflow:
 
 ```text
-Code → GitHub → GitHub Actions → Container Registry → Argo CD → Kubernetes → Prometheus → Grafana
+Developer Push
+      ↓
+GitHub Repository
+      ↓
+GitHub Actions
+      ↓
+Docker Image Build
+      ↓
+Trivy Security Scan
+      ↓
+GitHub Container Registry (GHCR)
+      ↓
+Argo CD GitOps Deployment
+      ↓
+Kubernetes Cluster
+      ↓
+Prometheus Metrics
+      ↓
+Grafana Dashboards
 ```
 
-Instead of manually deploying applications, Argo CD continuously syncs the desired state stored in Git with the actual state running in the Kubernetes cluster.
+Instead of manually deploying applications, **Argo CD** continuously compares the desired state stored in Git with the actual state running in Kubernetes and automatically syncs changes.
 
 ---
 
-## 🧩 Architecture Overview
+## 🧩 Architecture
 
 ```mermaid
 flowchart LR
     A[Developer] --> B[GitHub Repository]
     B --> C[GitHub Actions]
-    C --> D[Build Docker Images]
-    D --> E[Push to GHCR]
-    E --> F[Update Kubernetes Manifests]
+    C --> D[Docker Build]
+    D --> E[Trivy Security Scan]
+    E --> F[GitHub Container Registry]
     F --> G[Argo CD]
     G --> H[Kubernetes Cluster]
     H --> I[Frontend]
@@ -41,10 +59,10 @@ flowchart LR
     H --> K[Payment Service]
     H --> L[Product Service]
     H --> M[Prometheus]
-    M --> N[Grafana Dashboards]
+    M --> N[Grafana]
 ```
 
-### Application Communication
+### Service Communication
 
 ```mermaid
 flowchart TD
@@ -59,26 +77,27 @@ flowchart TD
     Product --> FE
 ```
 
+### Observability Flow
+
+```mermaid
+flowchart LR
+    A[Kubernetes Pods] --> B[Prometheus]
+    B --> C[Grafana]
+    C --> D[Dashboards and Alerts]
+    D --> E[Developer / DevOps Team]
+```
+
 ---
 
-## 📦 Services
-
-| Service | Description | Main Endpoints | Port |
-|---|---|---|---:|
-| **Frontend** | Entry point for users; calls all backend services | `/`, `/login`, `/payment`, `/products`, `/health` | 8000 |
-| **Login** | Mock login service; no real authentication or password storage | `/login`, `/health` | 5000 |
-| **Payment** | Mock payment service; does not process real payments | `/payment`, `/health` | 5001 |
-| **Product** | Returns a sample product catalog | `/products`, `/health` | 5002 |
-
----
-
-## 🗂️ Project Structure
+## 📁 Project Structure
 
 ```text
 multi-app-kubernetes/
 ├── .github/
 │   └── workflows/
-│       └── GitHub Actions CI/CD workflows
+│       ├── deploy.yml
+│       ├── deploy-ubuntu.yaml
+│       └── trivy-scan.yaml
 ├── frontend/
 │   ├── app.py
 │   ├── requirements.txt
@@ -96,14 +115,24 @@ multi-app-kubernetes/
 │   ├── requirements.txt
 │   └── Dockerfile
 ├── k8s/
-│   ├── Deployment manifests
-│   ├── Service manifests
-│   └── HTTPRoute configuration
-├── argocd/
-│   └── Argo CD application manifests
-├── monitoring/
-│   ├── Prometheus configuration
-│   └── Grafana dashboards
+│   ├── gateway/
+│   │   ├── gateway.yaml
+│   │   └── routes.yaml
+│   ├── network/
+│   │   ├── 01-default-deny.yaml
+│   │   ├── 02-allow-dns.yaml
+│   │   ├── 03-allow-frontend-entry.yaml
+│   │   ├── 04-frontend-to-backends.yaml
+│   │   └── 05-backends-from-frontend.yaml
+│   ├── security/
+│   │   └── service-accouts.yaml
+│   ├── frontend.yaml
+│   ├── ingress.yaml
+│   ├── login.yaml
+│   ├── namespace.yaml
+│   ├── payment.yaml
+│   ├── product.yaml
+│   └── serviceaccounts.yaml
 ├── kind-cilium-config.yaml
 └── README.md
 ```
@@ -117,120 +146,384 @@ multi-app-kubernetes/
 | Programming | Python, Flask |
 | Containerization | Docker |
 | Orchestration | Kubernetes |
-| Local Cluster | Kind |
+| Local Kubernetes | Kind |
 | Networking | Cilium |
-| GitOps Deployment | Argo CD |
+| GitOps | Argo CD |
 | CI/CD | GitHub Actions |
 | Container Registry | GitHub Container Registry (GHCR) |
-| Monitoring | Prometheus |
-| Visualization | Grafana |
-| Routing | HTTPRoute / Gateway API |
+| Container Security | Trivy |
+| Observability | Prometheus, Grafana |
+| Routing | Gateway API, HTTPRoute |
+| Network Policy | Cilium NetworkPolicy |
 
 ---
 
-## 🚀 Deployment Flow
+## 📦 Applications
 
-### 1. Developer Pushes Code
-
-```text
-Developer → GitHub
-```
-
-When a developer pushes changes to the repository, GitHub detects the update.
-
-### 2. GitHub Actions Builds Images
-
-```text
-GitHub → GitHub Actions → Docker Build
-```
-
-GitHub Actions builds a new Docker image for the updated service.
-
-### 3. Images Are Published
-
-```text
-Docker Build → GitHub Container Registry
-```
-
-The newly built images are pushed to GHCR.
-
-### 4. Argo CD Deploys Changes
-
-```text
-GHCR → Argo CD → Kubernetes
-```
-
-Argo CD monitors the Git repository and automatically applies the desired Kubernetes configuration.
-
-### 5. Kubernetes Runs the Application
-
-```text
-Argo CD → Deployments → Pods → Services
-```
-
-Kubernetes creates and manages the application Pods and Services.
-
-### 6. Prometheus Collects Metrics
-
-```text
-Kubernetes Pods → Prometheus
-```
-
-Prometheus collects metrics such as CPU usage, memory usage, request rates, and application health.
-
-### 7. Grafana Visualizes Metrics
-
-```text
-Prometheus → Grafana Dashboards
-```
-
-Grafana provides visual dashboards for monitoring the health and performance of the cluster and applications.
+| Service | Description | Main Endpoints | Port |
+|---|---|---|---:|
+| **Frontend** | Main application entry point; calls backend services | `/`, `/login`, `/payment`, `/products`, `/health` | 8000 |
+| **Login** | Mock login service; no real authentication or password storage | `/login`, `/health` | 5000 |
+| **Payment** | Mock payment service; does not process real payments | `/payment`, `/health` | 5001 |
+| **Product** | Returns a sample product catalog | `/products`, `/health` | 5002 |
 
 ---
 
-## 🔁 GitOps with Argo CD
+## 🧠 Application Code Explanation
 
-Argo CD follows the **GitOps** approach:
+### Frontend Service
 
-```text
-Git Repository = Single Source of Truth
-Kubernetes Cluster = Desired State
-Argo CD = Continuous Deployment Controller
+The frontend is the main user-facing service. It receives requests from users and communicates with the Login, Payment, and Product services.
+
+```python
+@app.route("/")
+def home():
+    return render_template("index.html")
 ```
 
-### Benefits of Argo CD
+**Explanation:**  
+This route handles requests to the root URL (`/`) and renders the main frontend page.
 
-- Automated Kubernetes deployments
-- Declarative configuration using Git
-- Easy rollback to a previous application version
-- Improved visibility into deployment status
-- Reduced manual deployment errors
-- Better consistency between Git and the cluster
+```python
+@app.route("/login")
+def login():
+    response = requests.get(LOGIN_URL)
+    return response.json()
+```
 
-### Argo CD Workflow
+**Explanation:**  
+This route calls the Login service using the `LOGIN_URL` environment variable. The frontend receives the response from the Login service and returns it to the user.
+
+```python
+@app.route("/payment")
+def payment():
+    response = requests.get(PAYMENT_URL)
+    return response.json()
+```
+
+**Explanation:**  
+This route calls the Payment service through the `PAYMENT_URL` environment variable.
+
+```python
+@app.route("/products")
+def products():
+    response = requests.get(PRODUCT_URL)
+    return response.json()
+```
+
+**Explanation:**  
+This route calls the Product service through the `PRODUCT_URL` environment variable.
+
+```python
+@app.route("/health")
+def health():
+    return {"status": "healthy"}
+```
+
+**Explanation:**  
+This is a health-check endpoint. Kubernetes can use it to verify whether the Frontend Pod is running properly.
+
+### Login Service
+
+```python
+@app.route("/login")
+def login():
+    return {"message": "Login successful"}
+```
+
+**Explanation:**  
+This is a mock login endpoint. It returns a success response without performing real authentication.
+
+```python
+@app.route("/health")
+def health():
+    return {"status": "healthy"}
+```
+
+**Explanation:**  
+This endpoint is used for Kubernetes health checks.
+
+### Payment Service
+
+```python
+@app.route("/payment")
+def payment():
+    return {"message": "Payment processed successfully"}
+```
+
+**Explanation:**  
+This is a mock payment endpoint. It simulates a successful payment response but does not process real transactions.
+
+```python
+@app.route("/health")
+def health():
+    return {"status": "healthy"}
+```
+
+**Explanation:**  
+This endpoint allows Kubernetes to check the health of the Payment Pod.
+
+### Product Service
+
+```python
+@app.route("/products")
+def products():
+    return {"products": PRODUCTS}
+```
+
+**Explanation:**  
+This endpoint returns a sample product catalog to the frontend service.
+
+```python
+@app.route("/health")
+def health():
+    return {"status": "healthy"}
+```
+
+**Explanation:**  
+This endpoint is used for Kubernetes health checks.
+
+---
+
+## 🐳 Dockerfile Explanation
+
+Each service has its own Dockerfile. The general structure is:
+
+```dockerfile
+FROM python:3.11-slim
+
+WORKDIR /app
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+COPY . .
+
+EXPOSE <service-port>
+
+CMD ["python", "app.py"]
+```
+
+### Explanation
+
+| Instruction | Purpose |
+|---|---|
+| `FROM python:3.11-slim` | Uses a lightweight Python base image |
+| `WORKDIR /app` | Sets the working directory inside the container |
+| `COPY requirements.txt .` | Copies dependency file first for better Docker caching |
+| `RUN pip install` | Installs Python dependencies |
+| `COPY . .` | Copies application source code into the image |
+| `EXPOSE` | Documents the port used by the service |
+| `CMD ["python", "app.py"]` | Starts the Flask application |
+
+---
+
+## 🔐 CI/CD and Security Workflow
+
+When code is pushed to GitHub, GitHub Actions performs the following steps:
+
+```mermaid
+flowchart LR
+    A[Code Push] --> B[GitHub Actions]
+    B --> C[Docker Build]
+    C --> D[Trivy Vulnerability Scan]
+    D --> E[Push Image to GHCR]
+    E --> F[Argo CD]
+    F --> G[Kubernetes Deployment]
+```
+
+### GitHub Actions
+
+The repository includes the following workflows:
+
+- `deploy.yml`
+- `deploy-ubuntu.yaml`
+- `trivy-scan.yaml`
+
+### Trivy Image Scanning
+
+**Trivy** scans container images before deployment to detect security vulnerabilities.
+
+Trivy can identify:
+
+- Known CVEs
+- Operating system package vulnerabilities
+- Python dependency vulnerabilities
+- Container image misconfigurations
+- Potential secrets or sensitive data
+
+```text
+Docker Build → Trivy Scan → GHCR Push → Argo CD Deployment
+```
+
+This ensures that only scanned images move through the CI/CD pipeline.
+
+---
+
+## ☸️ Kubernetes Deployment
+
+### Namespace
+
+The `namespace.yaml` file creates a dedicated Kubernetes namespace for the application.
+
+```yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: multi-app
+```
+
+**Explanation:**  
+A namespace helps organize and isolate Kubernetes resources for this project.
+
+### Deployments
+
+Each service has a Kubernetes Deployment:
+
+- `frontend.yaml`
+- `login.yaml`
+- `payment.yaml`
+- `product.yaml`
+
+A Deployment ensures that the required number of Pods are running and automatically replaces unhealthy Pods.
+
+### Services
+
+Kubernetes Services provide stable internal networking for the applications.
+
+```text
+Frontend Service → Login Service
+Frontend Service → Payment Service
+Frontend Service → Product Service
+```
+
+### Environment Variables
+
+The frontend uses environment variables to discover backend services:
+
+```yaml
+env:
+  - name: LOGIN_URL
+    value: "http://login-service:5000/login"
+
+  - name: PAYMENT_URL
+    value: "http://payment-service:5001/payment"
+
+  - name: PRODUCT_URL
+    value: "http://product-service:5002/products"
+```
+
+**Explanation:**  
+Kubernetes DNS allows services to communicate using their Service names instead of hard-coded IP addresses.
+
+---
+
+## 🌐 Gateway and Routing
+
+The project uses Gateway API resources:
+
+- `k8s/gateway/gateway.yaml`
+- `k8s/gateway/routes.yaml`
+
+```mermaid
+flowchart LR
+    A[External User] --> B[Gateway]
+    B --> C[HTTPRoute]
+    C --> D[Frontend Service]
+    D --> E[Backend Services]
+```
+
+### Gateway
+
+The Gateway defines the entry point for external traffic into the Kubernetes cluster.
+
+### HTTPRoute
+
+The HTTPRoute defines routing rules that send incoming traffic to the Frontend service.
+
+---
+
+## 🛡️ Cilium Network Policies
+
+The project implements a zero-trust networking model using Cilium NetworkPolicies.
+
+| File | Purpose |
+|---|---|
+| `01-default-deny.yaml` | Denies all incoming traffic by default |
+| `02-allow-dns.yaml` | Allows DNS resolution |
+| `03-allow-frontend-entry.yaml` | Allows external traffic to reach the Frontend |
+| `04-frontend-to-backends.yaml` | Allows Frontend to communicate with backend services |
+| `05-backends-from-frontend.yaml` | Allows backend services to receive traffic from Frontend |
+
+### Network Security Flow
+
+```mermaid
+flowchart LR
+    A[External Traffic] --> B[Frontend]
+    B --> C[Login]
+    B --> D[Payment]
+    B --> E[Product]
+
+    F[Unauthorized Traffic] -.-> X[Blocked by Cilium Policy]
+```
+
+**Explanation:**  
+By default, traffic is denied. Only explicitly allowed communication paths are permitted, improving the security posture of the cluster.
+
+---
+
+## 👤 Kubernetes Service Accounts
+
+The project uses Kubernetes Service Accounts to provide workload identity for application Pods.
+
+```text
+Pod → Service Account → Kubernetes API / Cloud Resources
+```
+
+Service Accounts help follow the principle of least privilege by assigning only the permissions required by each workload.
+
+---
+
+## 🔄 GitOps with Argo CD
+
+Argo CD continuously deploys and manages the Kubernetes resources defined in this repository.
 
 ```mermaid
 flowchart LR
     A[Git Repository] --> B[Argo CD]
     B --> C[Kubernetes Cluster]
-    C --> D[Application Pods]
-    D --> E[Application Services]
+    C --> D[Application Workloads]
+```
+
+### Argo CD Benefits
+
+- Automated Kubernetes deployment
+- Git as the single source of truth
+- Declarative infrastructure management
+- Easy rollback to previous versions
+- Improved deployment visibility
+- Reduced manual deployment errors
+
+### Argo CD Deployment Flow
+
+```text
+Git Update → Argo CD Detects Change → Kubernetes Sync → Updated Application
 ```
 
 ---
 
 ## 📊 Observability with Prometheus and Grafana
 
-Observability helps you understand what is happening inside the Kubernetes cluster and application services.
+Observability provides visibility into the health, performance, and behavior of the Kubernetes cluster and applications.
 
 ### Prometheus
 
-Prometheus collects and stores time-series metrics from Kubernetes components and applications.
+Prometheus collects and stores time-series metrics from Kubernetes and application workloads.
 
-It can monitor:
+It monitors:
 
-- CPU utilization
-- Memory utilization
+- CPU usage
+- Memory usage
 - Pod status
 - Node health
 - Network traffic
@@ -240,9 +533,9 @@ It can monitor:
 
 ### Grafana
 
-Grafana connects to Prometheus and turns raw metrics into visual dashboards.
+Grafana connects to Prometheus and visualizes metrics through dashboards.
 
-It helps you monitor:
+It helps monitor:
 
 - Cluster health
 - Pod performance
@@ -251,57 +544,64 @@ It helps you monitor:
 - Application traffic
 - Errors and alerts
 
-### Monitoring Flow
+### Observability Workflow
 
 ```mermaid
 flowchart LR
-    A[Kubernetes Cluster] --> B[Prometheus]
+    A[Kubernetes Workloads] --> B[Prometheus]
     B --> C[Grafana]
     C --> D[Visual Dashboards]
-    D --> E[Developer / DevOps Team]
+    D --> E[DevOps Team]
 ```
 
 ---
 
-## 🐳 Docker Build Commands
+## 🚀 Local Setup
 
-Build each application image locally:
+### 1. Clone the Repository
 
 ```bash
-docker build -t multi-app-frontend ./frontend
-docker build -t multi-app-login ./login
-docker build -t multi-app-payment ./payment
-docker build -t multi-app-product ./product
+git clone [https://github.com/RajendraMutyala/multi-app-kubernetes.git](https://github.com/RajendraMutyala/multi-app-kubernetes.git)
+cd multi-app-kubernetes
 ```
 
----
-
-## ☸️ Kubernetes Deployment
-
-### Create a Kind Cluster
+### 2. Create a Kind Cluster
 
 ```bash
 kind create cluster --config kind-cilium-config.yaml
 ```
 
-### Apply Kubernetes Resources
+The Kind configuration creates:
+
+- 1 control-plane node
+- 2 worker nodes
+- A cluster with the default CNI disabled
+
+### 3. Install Cilium
+
+After creating the Kind cluster, install Cilium as the networking layer.
+
+### 4. Apply Kubernetes Resources
 
 ```bash
 kubectl apply -f k8s/
 ```
 
-### Verify Deployment
+### 5. Verify Resources
 
 ```bash
+kubectl get namespaces
 kubectl get pods
 kubectl get services
 kubectl get deployments
+kubectl get gateways
 kubectl get httproutes
+kubectl get ciliumnetworkpolicies
 ```
 
 ---
 
-## 🔄 Argo CD Deployment
+## 🔄 Argo CD Setup
 
 ### Install Argo CD
 
@@ -322,10 +622,14 @@ Open:
 [https://localhost:8080](https://localhost:8080)
 ```
 
-### Apply Argo CD Application
+### Deploy Application Using Argo CD
 
 ```bash
-kubectl apply -f argocd/
+argocd app create multi-app-kubernetes \
+  --repo [https://github.com/RajendraMutyala/multi-app-kubernetes.git](https://github.com/RajendraMutyala/multi-app-kubernetes.git) \
+  --path k8s \
+  --dest-server [https://kubernetes.default.svc](https://kubernetes.default.svc) \
+  --dest-namespace multi-app
 ```
 
 ### Check Application Status
@@ -337,13 +641,12 @@ argocd app get multi-app-kubernetes
 
 ---
 
-## 📈 Monitoring Setup
+## 📈 Prometheus and Grafana Setup
 
 ### Install Prometheus and Grafana
 
 ```bash
 helm repo add prometheus-community [https://prometheus-community.github.io/helm-charts](https://prometheus-community.github.io/helm-charts)
-helm repo add grafana [https://grafana.github.io/helm-charts](https://grafana.github.io/helm-charts)
 helm repo update
 
 helm install prometheus prometheus-community/kube-prometheus-stack \
@@ -363,11 +666,23 @@ Open:
 http://localhost:3000
 ```
 
-Default Grafana credentials are usually:
+### Default Grafana Login
 
 ```text
 Username: admin
 Password: prom-operator
+```
+
+### Access Prometheus
+
+```bash
+kubectl port-forward svc/prometheus-kube-prometheus-prometheus -n monitoring 9090:9090
+```
+
+Open:
+
+```text
+http://localhost:9090
 ```
 
 ---
@@ -384,18 +699,20 @@ pip install -r requirements.txt
 python app.py
 ```
 
-Test the endpoints:
+Test the endpoint:
 
 ```bash
 curl http://localhost:5000/login
 curl http://localhost:5000/health
 ```
 
+Repeat the same process for the other services using their respective ports.
+
 ---
 
-## 📦 Published Container Images
+## 📦 Container Images
 
-This project publishes the following images to GitHub Container Registry:
+The project publishes container images to GitHub Container Registry:
 
 - `multi-app-kubernetes-frontend`
 - `multi-app-kubernetes-login`
@@ -412,12 +729,14 @@ Through this project, I learned how to:
 - Containerize applications using Docker
 - Deploy applications to Kubernetes
 - Use Kind for local Kubernetes testing
-- Configure Cilium networking
-- Use GitHub Actions for CI/CD
+- Configure Cilium networking and NetworkPolicies
+- Use GitHub Actions for CI/CD automation
+- Scan container images using Trivy before deployment
 - Implement GitOps deployment using Argo CD
 - Monitor Kubernetes workloads using Prometheus
 - Visualize metrics using Grafana dashboards
-- Use HTTPRoute for application routing
+- Use Gateway API and HTTPRoute for traffic routing
+- Apply Kubernetes security best practices using Service Accounts
 
 ---
 
@@ -426,13 +745,14 @@ Through this project, I learned how to:
 - Add a real database for products and users
 - Implement secure authentication using JWT or OAuth
 - Add unit and integration tests
-- Add alerting rules in Prometheus
+- Add Prometheus alerting rules
 - Create custom Grafana dashboards
 - Use Helm charts for application deployment
 - Add centralized logging using Loki
-- Add tracing using Jaeger or Tempo
-- Implement autoscaling using HPA
-- Add security scanning using Trivy or Snyk
+- Add distributed tracing using Jaeger or Tempo
+- Implement horizontal pod autoscaling
+- Add image signing and supply-chain security
+- Add secret management using External Secrets or Vault
 
 ---
 
