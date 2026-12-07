@@ -132,7 +132,6 @@ multi-app-kubernetes/
 │   ├── product.yaml
 │   └── serviceaccounts.yaml
 ├── kind-cilium-config.yaml
-└── README.md
 ```
 
 ## 🛠️ Technologies Used
