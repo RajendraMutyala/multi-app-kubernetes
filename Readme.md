@@ -181,8 +181,8 @@ multi-app-kubernetes/
 |---|---:|---:|---|---:|---|
 | Frontend | `frontend` | 3 | `frontend-service` | 8000 | User-facing entry point; communicates with Login, Payment, and Product services |
 | Login | `login` | 2 | `login-service` | 5000 | Mock authentication service |
-| Payment | `payment` | Configured in `k8s/payment.yaml` | `payment-service` | 5001 | Mock payment service |
-| Product | `product` | Configured in `k8s/product.yaml` | `product-service` | 5002 | Product catalog service |
+| Payment | `payment` | 2 | `payment-service` | 5001 | Mock payment service |
+| Product | `product` | 2 | `product-service` | 5002 | Product catalog service |
 
 All services are deployed as Kubernetes `Deployment` resources and accessed through `ClusterIP` Services inside the `multi-app` namespace.
 
