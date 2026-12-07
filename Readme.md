@@ -159,7 +159,7 @@ multi-app-kubernetes/
 | Container Security | Trivy |
 | Observability | Prometheus, Grafana |
 | Network Policy | Cilium NetworkPolicy |
-| Scaling | Kubernetes Deployments, Horizontal Pod Autoscaler |
+| Scaling | Kubernetes Deployments |
 
 ---
 
@@ -425,7 +425,7 @@ Kubernetes DNS allows services to communicate using their Service names instead 
 
 ## 📈 Horizontal Scaling
 
-The project implements horizontal scaling to handle increased application traffic.
+The project implements horizontal scaling by running multiple replicas of each application Deployment.
 
 Instead of increasing resources for a single Pod, Kubernetes creates additional Pod replicas for a service.
 
@@ -434,17 +434,17 @@ Low Traffic → 1 Pod
 High Traffic → Multiple Pods
 ```
 
-### Deployment Replicas
-
-Each application Deployment can run multiple replicas:
+### Frontend Deployment Replicas
 
 ```yaml
-spec:
-  replicas: 3
+replicas: 3
 ```
 
-**Explanation:**  
-This configuration tells Kubernetes to maintain three Pods for the application. If one Pod fails, the remaining Pods continue serving traffic.
+The Frontend runs **three replicas**, allowing Kubernetes to distribute traffic across multiple Pods. If one Pod fails, the remaining Pods continue serving user requests.
+
+```text
+User Traffic → frontend-service → Frontend Pod 1 / Frontend Pod 2 / Frontend Pod 3
+```
 
 ### Kubernetes Service Load Balancing
 
@@ -461,41 +461,201 @@ flowchart LR
 **Explanation:**  
 This improves application availability and allows the system to handle more concurrent requests.
 
-### Horizontal Pod Autoscaler
-
-The project can automatically scale Pods based on resource usage using a Horizontal Pod Autoscaler.
-
-```yaml
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: frontend-hpa
-spec:
-  scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
-    name: frontend
-  minReplicas: 2
-  maxReplicas: 5
-  metrics:
-    - type: Resource
-      resource:
-        name: cpu
-        target:
-          type: Utilization
-          averageUtilization: 70
-```
-
-**Explanation:**  
-The HPA automatically increases the number of Frontend Pods when average CPU utilization exceeds 70% and reduces them when traffic decreases, within the configured minimum and maximum limits.
-
 ### Verify Scaling
 
 ```bash
 kubectl get deployments -n multi-app
-kubectl get hpa -n multi-app
 kubectl get pods -n multi-app -o wide
 ```
+
+---
+
+## 🛡️ Production-Grade Frontend Deployment
+
+The Frontend Deployment implements industry-standard Kubernetes practices for security, reliability, resource management, and high availability.
+
+### High Availability and Horizontal Scaling
+
+```yaml
+replicas: 3
+```
+
+The Frontend runs **three replicas**, allowing Kubernetes to distribute traffic across multiple Pods. If one Pod fails, the remaining Pods continue serving user requests.
+
+```text
+User Traffic → frontend-service → Frontend Pod 1 / Frontend Pod 2 / Frontend Pod 3
+```
+
+This improves availability and enables the application to handle more concurrent requests.
+
+### Zero-Downtime Deployments
+
+```yaml
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    maxUnavailable: 1
+    maxSurge: 1
+```
+
+The Deployment uses a **RollingUpdate** strategy to replace old Pods gradually with new Pods.
+
+| Setting | Purpose |
+|---|---|
+| `maxUnavailable: 1` | Ensures that at most one Pod is unavailable during an update |
+| `maxSurge: 1` | Allows Kubernetes to create one additional temporary Pod during rollout |
+
+For example, when updating the Frontend from three replicas to a new version, Kubernetes can temporarily run four Pods while replacing one old Pod. This helps maintain service availability during deployments.
+
+### Rollback Support
+
+```yaml
+revisionHistoryLimit: 5
+```
+
+Kubernetes retains the last **five ReplicaSet revisions** for the Frontend Deployment.
+
+This makes it possible to inspect previous versions or roll back to a stable release if a new deployment causes issues.
+
+```bash
+kubectl rollout history deployment/frontend -n multi-app
+kubectl rollout undo deployment/frontend -n multi-app
+```
+
+### Least-Privilege Service Account
+
+```yaml
+serviceAccountName: frontend-sa
+automountServiceAccountToken: false
+```
+
+The Frontend Pod uses a dedicated `frontend-sa` ServiceAccount instead of the default ServiceAccount.
+
+Automatic ServiceAccount token mounting is disabled because the Frontend application does not need to communicate with the Kubernetes API.
+
+This reduces the risk of token misuse if the Pod is compromised.
+
+### Pod-Level Security Hardening
+
+```yaml
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+```
+
+The Frontend Pod is configured to:
+
+- Run as a non-root user
+- Use a non-root UID and GID (`10001`)
+- Apply the Kubernetes default secure seccomp profile
+
+Running as a non-root user reduces the impact of a container compromise because the process does not have root-level permissions.
+
+The `RuntimeDefault` seccomp profile restricts potentially dangerous Linux system calls and improves container security.
+
+### Container-Level Security Hardening
+
+```yaml
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+```
+
+The Frontend container is hardened using:
+
+- `allowPrivilegeEscalation: false` — prevents a process from gaining additional privileges
+- `readOnlyRootFilesystem: true` — prevents modification of the container filesystem
+- `capabilities.drop: ALL` — removes all Linux capabilities
+
+This is a strong **defense-in-depth** approach. Even if an attacker exploits the application, they have limited ability to escalate privileges, modify system files, or abuse kernel capabilities.
+
+### Resource Requests and Limits
+
+```yaml
+resources:
+  requests:
+    cpu: "50m"
+    memory: "64Mi"
+  limits:
+    cpu: "250m"
+    memory: "128Mi"
+```
+
+The Frontend container defines CPU and memory requests and limits.
+
+| Setting | Purpose |
+|---|---|
+| `requests.cpu: 50m` | Reserves 0.05 CPU core for scheduling |
+| `requests.memory: 64Mi` | Reserves 64 MiB of memory |
+| `limits.cpu: 250m` | Limits the container to 0.25 CPU core |
+| `limits.memory: 128Mi` | Limits the container to 128 MiB of memory |
+
+Resource requests help the Kubernetes scheduler place Pods on nodes with enough available capacity. Resource limits prevent a single Frontend Pod from consuming excessive resources and affecting other workloads.
+
+### Temporary Writable Storage
+
+```yaml
+volumeMounts:
+  - name: tmp
+    mountPath: /tmp
+
+volumes:
+  - name: tmp
+    emptyDir: {}
+```
+
+Because the container uses a read-only root filesystem, an `emptyDir` volume is mounted at `/tmp`.
+
+This provides temporary writable storage for the application without allowing writes to the main container filesystem.
+
+The data in this volume is deleted when the Pod is removed.
+
+### Internal Service Exposure
+
+```yaml
+type: ClusterIP
+```
+
+The Frontend Service uses a `ClusterIP`, meaning it is accessible only inside the Kubernetes cluster.
+
+External user traffic reaches the Frontend through **Envoy Gateway** and the HTTPRoute, rather than directly exposing the Frontend Service to the internet.
+
+```text
+External User → Envoy Gateway → HTTPRoute → frontend-service → Frontend Pods
+```
+
+The Service selects Frontend Pods using the `app: frontend` label and forwards traffic from Service port `8000` to container port `8000`.
+
+### Recommended Improvement: Health Probes
+
+The Frontend Deployment can be improved by adding liveness and readiness probes:
+
+```yaml
+livenessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 5
+  periodSeconds: 10
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: 8000
+  initialDelaySeconds: 3
+  periodSeconds: 5
+```
+
+- **Liveness probe:** Restarts unhealthy containers.
+- **Readiness probe:** Prevents traffic from being routed to Pods that are not ready.
+
+These probes improve application reliability and help Kubernetes make better traffic-routing decisions.
 
 ---
 
@@ -726,7 +886,6 @@ kubectl get namespaces
 kubectl get pods
 kubectl get services
 kubectl get deployments
-kubectl get hpa
 kubectl get gatewayclass
 kubectl get gateway
 kubectl get httproute
@@ -868,10 +1027,13 @@ Through this project, I learned how to:
 - Scan container images using Trivy before deployment
 - Implement GitOps deployment using Argo CD
 - Use Envoy Gateway and Gateway API for Kubernetes traffic routing
-- Implement horizontal scaling using Kubernetes Deployments and Horizontal Pod Autoscaling
+- Implement horizontal scaling using Kubernetes Deployment replicas
+- Implement zero-downtime rolling updates using Kubernetes Deployment strategies
+- Harden containers using non-root users, read-only filesystems, seccomp profiles, and capability restrictions
+- Define CPU and memory requests and limits for reliable resource management
+- Use dedicated ServiceAccounts and disable unnecessary token automounting
 - Monitor Kubernetes workloads using Prometheus
 - Visualize metrics using Grafana dashboards
-- Apply Kubernetes security best practices using Service Accounts
 
 ---
 
@@ -880,6 +1042,8 @@ Through this project, I learned how to:
 - Add a real database for products and users
 - Implement secure authentication using JWT or OAuth
 - Add unit and integration tests
+- Add liveness, readiness, and startup probes for improved application reliability
+- Add topology spread constraints to distribute Pods across worker nodes
 - Add Prometheus alerting rules
 - Create custom Grafana dashboards
 - Use Helm charts for application deployment
