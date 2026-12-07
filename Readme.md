@@ -9,7 +9,7 @@
 ![GitOps](https://img.shields.io/badge/GitOps-Argo%20CD-orange)
 ![Observability](https://img.shields.io/badge/Observability-Prometheus%20%7C%20Grafana-red)
 
-This repository demonstrates a **production-oriented Kubernetes deployment setup** for a multi-service application. It includes frontend and login workloads deployed in the `multi-app` namespace, with security hardening, resource governance, health checks, secret-based configuration, rolling updates, internal service discovery, GitOps deployment, container security scanning, and observability.
+This repository demonstrates a **production-oriented Kubernetes deployment setup** for a multi-service application. It includes Frontend, Login, Payment, and Product workloads deployed in the `multi-app` namespace, with security hardening, resource governance, health checks, secret-based configuration, rolling updates, internal service discovery, GitOps deployment, container security scanning, and observability.
 
 ## 🎯 Project Overview
 
@@ -55,8 +55,10 @@ flowchart LR
     H --> I[Envoy Gateway]
     I --> J[Frontend]
     J --> K[Login Service]
-    H --> L[Prometheus]
-    L --> M[Grafana]
+    J --> L[Payment Service]
+    J --> M[Product Service]
+    H --> N[Prometheus]
+    N --> O[Grafana]
 ```
 
 ### Service Communication
@@ -67,8 +69,12 @@ flowchart TD
     EG --> FE[Frontend Service]
 
     FE --> Login[Login Service]
+    FE --> Payment[Payment Service]
+    FE --> Product[Product Service]
 
     Login --> FE
+    Payment --> FE
+    Product --> FE
 ```
 
 ### Observability Flow
@@ -156,27 +162,29 @@ multi-app-kubernetes/
                     │       Namespace          │
                     └──────────────────────────┘
                                    │
-             ┌─────────────────────┼─────────────────────┐
-             │                     │                     │
-   ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐
-   │ frontend-service │  │  login-service   │  │  login-service   │
-   │    ClusterIP     │  │    ClusterIP     │  │    ClusterIP     │
-   │      :8000       │  │       :5000      │  │       :5000      │
-   └──────────────────┘  └──────────────────┘  └──────────────────┘
-             │                     │                     │
-   ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐
-   │  frontend Pod 1  │  │    login Pod 1   │  │    login Pod 2   │
-   └──────────────────┘  └──────────────────┘  └──────────────────┘
+     ┌───────────────┬─────────────┼─────────────┬───────────────┐
+     │               │             │             │               │
+┌────────────────┐ ┌────────────┐ ┌──────────────┐ ┌──────────────┐ ┌──────────────┐
+│frontend-service│ │login-service│ │payment-service│ │product-service│ │Envoy Gateway │
+│   ClusterIP    │ │  ClusterIP │ │   ClusterIP  │ │   ClusterIP  │ │              │
+│     :8000      │ │    :5000   │ │     :5001    │ │     :5002    │ │              │
+└────────────────┘ └────────────┘ └──────────────┘ └──────────────┘ └──────────────┘
+       │               │             │               │
+┌────────────────┐ ┌────────────┐ ┌──────────────┐ ┌──────────────┐
+│ frontend Pods  │ │ login Pods │ │ payment Pods │ │ product Pods │
+└────────────────┘ └────────────┘ └──────────────┘ └──────────────┘
 ```
 
 ## 🧩 Services
 
-| Service | Deployment | Replicas | Internal Service | Port |
-|---|---:|---:|---|---:|
-| Frontend | `frontend` | 3 | `frontend-service` | 8000 |
-| Login | `login` | 2 | `login-service` | 5000 |
+| Service | Deployment | Replicas | Internal Service | Port | Description |
+|---|---:|---:|---|---:|---|
+| Frontend | `frontend` | 3 | `frontend-service` | 8000 | User-facing entry point; communicates with Login, Payment, and Product services |
+| Login | `login` | 2 | `login-service` | 5000 | Mock authentication service |
+| Payment | `payment` | Configured in `k8s/payment.yaml` | `payment-service` | 5001 | Mock payment service |
+| Product | `product` | Configured in `k8s/product.yaml` | `product-service` | 5002 | Product catalog service |
 
-Both services are deployed as Kubernetes `Deployment` resources and accessed through `ClusterIP` Services inside the `multi-app` namespace.
+All services are deployed as Kubernetes `Deployment` resources and accessed through `ClusterIP` Services inside the `multi-app` namespace.
 
 ## 🧠 Application Code Explanation
 
@@ -263,6 +271,17 @@ def payment():
 **Explanation:**  
 This is a mock payment endpoint. It simulates a successful payment response but does not process real transactions.
 
+```python
+@app.route("/health")
+def health():
+    return {"status": "healthy"}
+```
+
+**Explanation:**  
+This endpoint allows Kubernetes readiness and liveness probes to verify that the Payment Pod is healthy.
+
+> ⚠️ This service does not process real payments or store sensitive payment information.
+
 ### Product Service
 
 ```python
@@ -273,6 +292,34 @@ def products():
 
 **Explanation:**  
 This endpoint returns a sample product catalog to the frontend service.
+
+```python
+@app.route("/health")
+def health():
+    return {"status": "healthy"}
+```
+
+**Explanation:**  
+This endpoint allows Kubernetes readiness and liveness probes to verify that the Product Pod is healthy.
+
+### Environment Variables
+
+The Frontend uses environment variables to discover backend services:
+
+```yaml
+env:
+  - name: LOGIN_URL
+    value: "http://login-service:5000/login"
+
+  - name: PAYMENT_URL
+    value: "http://payment-service:5001/payment"
+
+  - name: PRODUCT_URL
+    value: "http://product-service:5002/products"
+```
+
+**Explanation:**  
+Kubernetes DNS allows the Frontend to communicate with backend services using their Service names instead of hard-coded Pod IP addresses.
 
 ## 🐳 Dockerfile Explanation
 
@@ -364,7 +411,7 @@ metadata:
 
 ### 🔁 High Availability
 
-The frontend runs with `3` replicas, while the login service runs with `2` replicas.
+The frontend runs with `3` replicas, while the login service runs with `2` replicas. Payment and Product replica counts are configured in their respective Kubernetes manifests.
 
 ```yaml
 spec:
@@ -380,7 +427,7 @@ spec:
 
 ### 🚦 Controlled Rolling Updates
 
-Both Deployments use a controlled `RollingUpdate` strategy.
+Deployments use a controlled `RollingUpdate` strategy.
 
 ```yaml
 strategy:
@@ -429,6 +476,8 @@ revisionHistoryLimit: 5
 ```bash
 kubectl rollout undo deployment/frontend -n multi-app
 kubectl rollout undo deployment/login -n multi-app
+kubectl rollout undo deployment/payment -n multi-app
+kubectl rollout undo deployment/product -n multi-app
 ```
 
 ### 🏷️ Label-Based Workload Ownership
@@ -450,7 +499,7 @@ selector:
 
 ## 📊 Resource Management
 
-CPU and memory requests and limits are defined for both services.
+CPU and memory requests and limits are defined for the application services.
 
 ```yaml
 resources:
@@ -479,7 +528,7 @@ resources:
 
 ### 👤 Dedicated Service Accounts
 
-Both workloads use dedicated Kubernetes ServiceAccounts.
+The workloads use dedicated Kubernetes ServiceAccounts.
 
 ```yaml
 serviceAccountName: frontend-sa
@@ -510,7 +559,7 @@ automountServiceAccountToken: false
 
 ### 🔒 Non-Root Container Execution
 
-Both Pods run as non-root users and groups.
+Pods run as non-root users and groups.
 
 ```yaml
 securityContext:
@@ -629,7 +678,7 @@ env:
 
 ## 🩺 Health Checks
 
-The Login service includes both readiness and liveness probes.
+The application services include readiness and liveness probes.
 
 ### ✅ Readiness Probe
 
@@ -725,7 +774,7 @@ kubectl create secret generic login-credentials \
 
 ## 🌐 Service Discovery
 
-Both applications are exposed through internal `ClusterIP` Services.
+All application services are exposed through internal `ClusterIP` Services.
 
 ### Frontend Service
 
@@ -763,6 +812,42 @@ spec:
       protocol: TCP
 ```
 
+### Payment Service
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: payment-service
+  namespace: multi-app
+spec:
+  type: ClusterIP
+  selector:
+    app: payment
+  ports:
+    - port: 5001
+      targetPort: 5001
+      protocol: TCP
+```
+
+### Product Service
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: product-service
+  namespace: multi-app
+spec:
+  type: ClusterIP
+  selector:
+    app: product
+  ports:
+    - port: 5002
+      targetPort: 5002
+      protocol: TCP
+```
+
 **Why this matters:**
 
 - Provides stable internal DNS names for services
@@ -776,6 +861,8 @@ spec:
 ```text
 frontend-service.multi-app.svc.cluster.local:8000
 login-service.multi-app.svc.cluster.local:5000
+payment-service.multi-app.svc.cluster.local:5001
+product-service.multi-app.svc.cluster.local:5002
 ```
 
 ## 🌐 Traffic Routing with Envoy Gateway
@@ -815,6 +902,8 @@ flowchart LR
     C --> D[HTTPRoute]
     D --> E[Frontend Service]
     E --> F[Login Service]
+    E --> G[Payment Service]
+    E --> H[Product Service]
 ```
 
 ### Files Used
@@ -851,8 +940,8 @@ The project implements a zero-trust networking model using Cilium NetworkPolicie
 | `01-default-deny.yaml` | Denies all incoming traffic by default |
 | `02-allow-dns.yaml` | Allows DNS resolution |
 | `03-allow-frontend-entry.yaml` | Allows external traffic to reach the Frontend |
-| `04-frontend-to-backends.yaml` | Allows Frontend to communicate with backend services |
-| `05-backends-from-frontend.yaml` | Allows backend services to receive traffic from Frontend |
+| `04-frontend-to-backends.yaml` | Allows Frontend to communicate with Login, Payment, and Product |
+| `05-backends-from-frontend.yaml` | Allows Login, Payment, and Product to receive traffic from Frontend |
 
 ### Network Security Flow
 
@@ -860,8 +949,10 @@ The project implements a zero-trust networking model using Cilium NetworkPolicie
 flowchart LR
     A[External Traffic] --> B[Frontend]
     B --> C[Login]
+    B --> D[Payment]
+    B --> E[Product]
 
-    D[Unauthorized Traffic] -.-> X[Blocked by Cilium Policy]
+    F[Unauthorized Traffic] -.-> X[Blocked by Cilium Policy]
 ```
 
 **Explanation:**  
@@ -1091,7 +1182,7 @@ http://localhost:9090
 
 ## 🧪 Local Testing
 
-Run the Login service locally:
+### Login Service
 
 ```bash
 cd login
@@ -1106,6 +1197,40 @@ Test the endpoint:
 ```bash
 curl http://localhost:5000/login
 curl http://localhost:5000/health
+```
+
+### Payment Service
+
+```bash
+cd payment
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
+
+Test the endpoint:
+
+```bash
+curl http://localhost:5001/payment
+curl http://localhost:5001/health
+```
+
+### Product Service
+
+```bash
+cd product
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+python app.py
+```
+
+Test the endpoint:
+
+```bash
+curl http://localhost:5002/products
+curl http://localhost:5002/health
 ```
 
 ## 📦 Container Images
@@ -1124,6 +1249,8 @@ The project publishes container images to GitHub Container Registry:
 ```bash
 kubectl apply -f k8s/frontend.yaml
 kubectl apply -f k8s/login.yaml
+kubectl apply -f k8s/payment.yaml
+kubectl apply -f k8s/product.yaml
 ```
 
 ### Verify Resources
@@ -1139,6 +1266,8 @@ kubectl get services -n multi-app
 ```bash
 kubectl rollout status deployment/frontend -n multi-app
 kubectl rollout status deployment/login -n multi-app
+kubectl rollout status deployment/payment -n multi-app
+kubectl rollout status deployment/product -n multi-app
 ```
 
 ### View Logs
@@ -1146,6 +1275,8 @@ kubectl rollout status deployment/login -n multi-app
 ```bash
 kubectl logs -l app=frontend -n multi-app
 kubectl logs -l app=login -n multi-app
+kubectl logs -l app=payment -n multi-app
+kubectl logs -l app=product -n multi-app
 ```
 
 ## ✅ Key Learnings
