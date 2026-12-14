@@ -1325,7 +1325,3 @@ Through this project, I learned how to:
 
 **Rajendra Mutyala**  
 GitHub: https://github.com/RajendraMutyala
-
-## ⭐ Show Your Support
-
-If you found this project useful, please consider giving it a ⭐ on GitHub!
