@@ -2,9 +2,9 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Update Debian OS packages to install available security fixes
+# Update Debian OS packages to install security fixes
 RUN apt-get update \
-    && apt-get upgrade -y \
+    && apt-get upgrade -y --no-install-recommends \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
@@ -18,3 +18,4 @@ COPY app.py .
 EXPOSE 5001
 
 CMD ["python", "app.py"]
+
