@@ -174,6 +174,8 @@ multi-app-kubernetes/
 └────────────────┘ └────────────┘ └──────────────┘ └──────────────┘
 ```
 
+
+
 ## 🧩 Services
 
 | Service | Deployment | Replicas | Internal Service | Port | Description |
@@ -387,7 +389,20 @@ Trivy can identify:
 Docker Build → Trivy Scan → GHCR Push → Argo CD Deployment
 ```
 
+  
+
+
+
+
+
+
+
+
+
+
 This ensures that only scanned images move through the CI/CD pipeline.
+
+
 
 ## ☸️ Kubernetes Best Practices Implemented
 
@@ -1135,6 +1150,7 @@ argocd app list
 argocd app get multi-app-kubernetes
 ```
 
+
 ## 📈 Prometheus and Grafana Setup
 
 ### Install Prometheus and Grafana
@@ -1167,6 +1183,7 @@ Username: admin
 Password: prom-operator
 ```
 
+
 ### Access Prometheus
 
 ```bash
@@ -1178,6 +1195,7 @@ Open:
 ```text
 http://localhost:9090
 ```
+
 
 ## 🧪 Local Testing
 
