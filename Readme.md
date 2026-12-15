@@ -174,6 +174,7 @@ multi-app-kubernetes/
 └────────────────┘ └────────────┘ └──────────────┘ └──────────────┘
 ```
 
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/82ff7950-85ab-44d0-9890-5611178fb6e7" />
 
 
 ## 🧩 Services
@@ -388,20 +389,9 @@ Trivy can identify:
 ```text
 Docker Build → Trivy Scan → GHCR Push → Argo CD Deployment
 ```
-
-  
-
-
-
-
-
-
-
-
-
-
 This ensures that only scanned images move through the CI/CD pipeline.
 
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/455f274c-71fc-44d1-b4b1-376768c5afb6" />
 
 
 ## ☸️ Kubernetes Best Practices Implemented
@@ -1149,6 +1139,7 @@ argocd app create multi-app-kubernetes \
 argocd app list
 argocd app get multi-app-kubernetes
 ```
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/8a53be46-6a8a-4761-a859-91ed60e4fe39" />
 
 
 ## 📈 Prometheus and Grafana Setup
@@ -1183,6 +1174,7 @@ Username: admin
 Password: prom-operator
 ```
 
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/5bae08c6-5833-4a84-8626-94279c5e28da" />
 
 ### Access Prometheus
 
@@ -1195,6 +1187,7 @@ Open:
 ```text
 http://localhost:9090
 ```
+<img width="2880" height="1800" alt="image" src="https://github.com/user-attachments/assets/4d137a15-7707-4a92-be35-8e66bc60388d" />
 
 
 ## 🧪 Local Testing
